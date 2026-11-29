@@ -56,7 +56,9 @@ async function check(engine, mobile) {
     const next = await ctx.newPage();
     await next.goto(url);
     await next.waitForFunction(() => navigator.serviceWorker.controller && !!document.querySelector('#app .card'));
-    await ctx.setOffline(true);
+    // Remove the origin itself so even the service worker cannot reach it.
+    await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
+    if(!mobile) await ctx.setOffline(true);
     await next.reload();
     await next.waitForFunction(() => !!document.querySelector('#app .card'));
     assert.deepEqual(await next.evaluate(async ()=>(await import('./storage.mjs')).loadState()),saved);
