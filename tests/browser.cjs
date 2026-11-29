@@ -40,10 +40,17 @@ async function check(engine, mobile) {
     const next = await ctx.newPage();
     await next.goto(url);
     await next.waitForFunction(async () => (await caches.keys()).some(k=>k.endsWith('1.1.0-v23')) && (await caches.keys()).filter(k=>k.startsWith('kovka-shell:')).length===1);
+    await next.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    console.log('pre-reload',engine.name(),await next.evaluate(async()=> {
+      const key=(await caches.keys()).find(k=>k.endsWith('1.1.0-v23'));
+      const src=await (await (await caches.open(key)).match(new URL('./schedule.mjs',location.href))).text();
+      return {url:location.href, worker:navigator.serviceWorker.controller?.state, cachedNew:src.includes('function swapDays'), fetchedNew:(await (await fetch('./schedule.mjs')).text()).includes('function swapDays'), importedNew:typeof (await import('./schedule.mjs')).swapDays}
+    }));
     await ctx.setOffline(true);
     await next.reload();
     await next.waitForFunction(() => !!document.querySelector('#app .card'));
     assert.deepEqual(await next.evaluate(async ()=>(await import('./storage.mjs')).loadState()),saved);
+    console.log('offline',await next.evaluate(async()=>({url:location.href, fetchedNew:(await (await fetch('./schedule.mjs')).text()).includes('function swapDays'), has:typeof (await import('./schedule.mjs')).swapDays})));
     const swap = await next.evaluate(async () => {
       const {loadState,saveState}=await import('./storage.mjs');
       const {swapDays,addDays}=await import('./schedule.mjs');
