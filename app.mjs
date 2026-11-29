@@ -1,5 +1,5 @@
 import {loadState,saveState} from './storage.mjs';
-import {dateKey,monday,addDays,plan,calendar} from './schedule.mjs';
+import {dateKey,monday,addDays,plan,calendar,swapDays,reverseSwap} from './schedule.mjs';
 import {defaultInventory,progression,decide,canLoad} from './loading.mjs';
 import {todayView,programmeView,detailView} from './calendar-view.mjs';
 import {settingsView,handleSettings} from './settings.mjs';
@@ -31,13 +31,13 @@ function render(){
  document.querySelector('#app').innerHTML=page==='today'?todayView(ctx()):page==='programme'?programmeView(ctx()):page==='settings'?settingsView(ctx()):page==='workout'?workoutView(state.sessions[sessionId],ctx()):renderReview(ctx(),page);
 }
 function slot(id){return calendar(day,state).find(s=>s.id===id);}
-async function launch(id){close();if(state.sessions[id])return openSession(id);const selected=slot(id);if(!selected)throw Error('Choose the scheduled day again.');const snap=makeSnapshot(selected,state);snap.note=dayNotes[snap.type]?.[snap.weekday]||'';state.sessions[id]=newSession(snap,selected.date);await save();await openSession(id);}
+async function launch(id){close();if(state.sessions[id])return openSession(id);const selected=slot(id);if(!selected)throw Error('Choose the scheduled day again.');const snap=makeSnapshot(selected,state);snap.note=snap.kind==='gym'?(dayNotes[snap.type]?.[snap.weekday]||''):'';state.sessions[id]=newSession(snap,selected.date);await save();await openSession(id);}
 function row(){const s=state.sessions[sessionId];return s.snapshot.rows[s.cursor];}
 function changed(el){
  const s=state.sessions[sessionId],key=el.dataset.bind;if(!s||!key)return;
  if(['done','skipped'].includes(s.status)&&!edit)return;
  if(key==='notes'){s.notes=el.value;return}
- if(key.startsWith('cardio-')){const k=key.slice(7);s.cardio[k]=k==='option'?el.value:el.value===''?null:Number(el.value);return}
+ if(key.startsWith('cardio-')){const k=key.slice(7);if(k==='option')s.cardio.name=cardioOptions[el.value]?.name||el.value;s.cardio[k]=k==='option'?el.value:el.value===''?null:Number(el.value);return}
  const a=actualRow(s,row());
  if(key==='clean'||key==='symptoms')a[key]=el.checked;
  else {const set=a.sets[Number(el.dataset.index)];if(set)set[key]=el.value===''?null:Number(el.value);}
@@ -59,6 +59,14 @@ async function actions(action,el){
  if(action==='week-now'){day=dateKey();render();return}
  if(action==='launch'){await launch(el.dataset.id);return}
  if(action==='slot-detail'){const x=slot(el.dataset.id);show(x.title,detailView(x,ctx()));return}
+ if(action==='swap-open'){show('Swap scheduled days',field('Swap '+day+' with',input('swapDate','','date'))+'<p>Exchange all sessions, including evening mobility, on these two dates.</p>'+act('swap-save','Swap these days','','primary'));return}
+ if(action==='swap-save'||action==='swap-undo'){
+  const draft=structuredClone(state);
+  if(action==='swap-save')swapDays(draft,day,value('swapDate'),makeSnapshot);
+  else reverseSwap(draft,day);
+  await replace(draft);close();render();return;
+ }
+ if(action==='move-save'&&(state.moves[el.dataset.id]?.swapFrom||Object.values(state.moves).some(m=>m.swapFrom===value('moveValue'))))throw Error('Reverse the date swap before moving a single session.');
  if(action==='reschedule'||action==='skip-slot'){
   show(action==='reschedule'?'Reschedule session':'Skip session',field(action==='reschedule'?'New date':'Reason',input('moveValue',action==='reschedule'?day:'',action==='reschedule'?'date':'text'))+act(action==='reschedule'?'move-save':'skip-save','Save',attr('id',el.dataset.id),'primary'));return;
  }
@@ -103,7 +111,7 @@ async function actions(action,el){
  if(action==='finish'){await finish(s);return}
  if(action==='confirm-finish'){
   pause(s);s.status=s.cardio.option==='rest'?'skipped':'done';s.finished=Date.now();s.timer=0;await save();close();render();
-  const recs=s.snapshot.rows.map(r=>({r,rec:progression(Object.values(state.sessions),s.snapshot.type,r,r.load,inventory(state.prefs),state.decisions)})).filter(x=>x.rec);
+  const recs=(s.snapshot.optional?[]:s.snapshot.rows).map(r=>({r,rec:progression(Object.values(state.sessions),s.snapshot.type,r,r.load,inventory(state.prefs),state.decisions)})).filter(x=>x.rec);
   if(recs.length){window.kovkaRecommendations=recs;show('Earned progression',recs.map(({r,rec},i)=>`<div class="card"><h3>${esc(r.name)}</h3><p>Two clean comparable exposures. ${rec.from} kg to ${rec.to} kg.</p><div class="actions">${['accept','defer','decline'].map(a=>act('decision',a,attr('index',i)+' '+attr('choice',a))).join('')}</div></div>`).join(''));}
   return;
  }

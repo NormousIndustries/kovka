@@ -1,4 +1,4 @@
-import { assessments, checkpoints } from './programme.mjs';
+import { assessments, checkpoints, cardioOptions } from './programme.mjs';
 import { addDays, dateKey, dayIndex, monday, plan } from './schedule.mjs';
 import { estimatedMax, exposureKey, recentExposures } from './loading.mjs';
 
@@ -113,7 +113,7 @@ function cardioCard(c,sessions) {
   const items=sessions.filter(s=>s.status==='done' && s.snapshot.kind==='cardio' && num(s.cardio?.distance)>0 && num(s.cardio?.minutes)>0);
   const mode=s=>/ride|cycl/i.test([s.cardio?.option,s.snapshot.option,s.snapshot.slot,s.snapshot.title].join(' '))?'Ride':'Run';
   if(!items.length) return section('Running & cycling',empty('Record distance and duration in a cardio session to see running pace and riding speed.'));
-  const rows=items.slice(0,8).map(s=>[dateText(s.date),c.esc(s.cardio?.name||s.snapshot.title),fmt(s.cardio.distance)+' km',fmt(s.cardio.minutes)+' min',mode(s)==='Ride'?fmt(s.cardio.distance*60/s.cardio.minutes)+' km/h':pace(s.cardio.distance,s.cardio.minutes),num(s.cardio.hr)>0?fmt(s.cardio.hr)+' bpm':'—']);
+  const rows=items.slice(0,8).map(s=>[dateText(s.date),c.esc(s.cardio?.name||cardioOptions[s.cardio?.option]?.name||s.snapshot.title),fmt(s.cardio.distance)+' km',fmt(s.cardio.minutes)+' min',mode(s)==='Ride'?fmt(s.cardio.distance*60/s.cardio.minutes)+' km/h':pace(s.cardio.distance,s.cardio.minutes),num(s.cardio.hr)>0?fmt(s.cardio.hr)+' bpm':'—']);
   const trends=['Run','Ride'].map(m=>{
     const subset=items.filter(s=>mode(s)===m).reverse(), last=subset.at(-1);
     if(!last) return '';
@@ -180,7 +180,7 @@ function historyScreen(c) {
   if(historyCycle!=='all' && !cycles.includes(Number(historyCycle))) historyCycle='all';
   const showing=sessions.filter(s=>historyCycle==='all'||String(s.snapshot.cycle)===historyCycle);
   const filters=cycles.length>1?'<div class="actions">'+btn(c,'cycle','All cycles',attr(c,'cycle','all'),historyCycle==='all'?'primary':'quiet')+cycles.map(i=>btn(c,'cycle','Cycle '+i,attr(c,'cycle',i),historyCycle===String(i)?'primary':'quiet')).join('')+'</div>':'';
-  const rows=showing.slice(0,historySlice).map(s=>[dateText(s.date),'<strong>'+c.esc(s.snapshot.title)+'</strong><br><small>'+c.esc(s.snapshot.kind)+(s.snapshot.week?' · Week '+Number(s.snapshot.week):'')+'</small>',c.esc(({done:'Completed',skipped:'Skipped',active:'In progress',paused:'Paused'})[s.status]??s.status),btn(c,'session','View',attr(c,'id',s.id),'quiet')]);
+  const rows=showing.slice(0,historySlice).map(s=>[dateText(s.date),'<strong>'+c.esc(cardioOptions[s.cardio?.option]?.name||s.snapshot.title)+'</strong><br><small>'+c.esc(s.snapshot.kind)+(s.snapshot.week?' · Week '+Number(s.snapshot.week):'')+'</small>',c.esc(({done:'Completed',skipped:'Skipped',active:'In progress',paused:'Paused'})[s.status]??s.status),btn(c,'session','View',attr(c,'id',s.id),'quiet')]);
   return title('History')+section('Session records',filters+(rows.length?table(['Date','Session','Status',''],rows):empty('Your saved workouts, skipped sessions and interrupted sessions will appear here.'))+(showing.length>historySlice?btn(c,'more','Show earlier sessions'):''));
 }
 export function renderReview(c,page) {return page==='history'?historyScreen(c):progressScreen(c);}

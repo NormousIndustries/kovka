@@ -8,7 +8,12 @@ export const level = (state,family) => state.stages[family]?.level||1;
 export function makeSnapshot(slot,state) {
   if(slot.rows) return structuredClone(slot);
   const stages=Object.fromEntries(['jump','cut','speed'].map(k=>[k,level(state,k)]));
-  const rows=slot.kind==='gym'?gym(slot.type,slot.weekday,slot.block,slot.blockWeek,stages):slot.kind==='mobility'?mobility(slot.routine):[];
+  const rows=slot.kind==='arms'?[
+    ['arms-db-curl','Standing supinating dumbbell curl'],
+    ['arms-db-extension','Lying dumbbell triceps extension'],
+    ['arms-db-hammer','Dumbbell hammer curl'],
+    ['arms-db-kickback','Supported dumbbell triceps kickback'],
+  ].map(([id,name])=>({id,name,sets:2,dose:'12–15',unit:'reps',target:15,equipment:'db',load:null,loadText:'Choose a moderate dumbbell per hand',role:'assistance',warmup:'Practise the movement with light dumbbells first.',rest:'75–90 s',restSec:90,unilateral:id==='arms-db-kickback',note:'Keep the upper arm still and lower under control. Leave 3–4 reps in reserve. Skip when recovery is poor.'})):slot.kind==='gym'?gym(slot.type,slot.weekday,slot.block,slot.blockWeek,stages):slot.kind==='mobility'?mobility(slot.routine):[];
   return {...slot,programme:'2.3',rows:rows.map(row=>({...row,printedLoad:row.load,load:acceptedLoad(slot.type,row,state.decisions)??row.load})),protocol:cardioOptions[slot.option]?.protocol||''};
 }
 export function newSession(snapshot,day,id=snapshot.id) {
@@ -44,10 +49,10 @@ export function rirText(p,row) {
 }
 function cardio(s,ctx,locked) {
   const snap=s.snapshot, c=s.cardio, optKey=c.option||snap.option;
-  let options=snap.slot==='sat'?(snap.rotation==='A'?['lake','rest']:['hills','intervals','family','solo','threshold','rest']):snap.slot==='run'?['mon','rest']:['rideEasy','rideHard','rest'];
-  if(snap.type==='D'&&snap.slot==='sat') options=[...new Set([...options.filter(x=>['lake','solo','rest'].includes(x)),'benchmark','easyBenchmark'])];
+  let options=snap.slot==='sat'?['lake','hills','intervals','family','solo','threshold','benchmark','easyBenchmark','rest']:snap.slot==='run'?['mon','rest']:['rideEasy','rideHard','rest'];
+
   const otherRide=Object.values(ctx.state.sessions).find(x=>x.id!==s.id&&x.origin===s.origin&&x.snapshot.kind==='cardio'&&x.cardio?.option==='rideHard'&&x.status!=='skipped');
-  const previousSpeed=Object.values(ctx.state.sessions).some(x=>x.status==='done'&&difference(s.origin,x.date)===1&&x.snapshot.rows.some(r=>r.stageFamily==='speed'&&x.actual[r.id]?.sets.some(set=>set.done)&&!x.actual[r.id]?.sub));
+  const previousSpeed=Object.values(ctx.state.sessions).some(x=>x.status==='done'&&difference(s.date,x.date)===1&&x.snapshot.rows.some(r=>r.stageFamily==='speed'&&x.actual[r.id]?.sets.some(set=>set.done)&&!x.actual[r.id]?.sub));
   return `<section class="card stack"><h2>Session prescription</h2>${field('Session type',`<select data-bind="cardio-option">${options.map(k=>opt(k,cardioOptions[k]?.name||k,optKey)).join('')}</select>`)}<p>${esc(cardioOptions[optKey]?.protocol||snap.protocol)}</p>
   ${snap.slot==='sat'||snap.weekday===3?`<p class="muted">${esc(previousSpeed?'Field speed logged yesterday. Choose an easy session or rest today.':otherRide?'A harder ride is already logged today. Keep this ride easy.':snap.type==='C'?'Deload week. Reduce intensity.':snap.type==='D'?'Assessment week. Both rides easy. Defer hard testing after Friday speed or a fixed lake run.':snap.weekday===3?'One ride easy. Ease both rides if lower-body recovery is poor.':'After hard Friday speed, keep Saturday easy. Hill sprints replace Friday speed. Hard efforts are stroller-free.')}</p>`:''}
   <div class="fields">${[['distance','Distance (km)'],['minutes','Duration (min)'],['hr','Average HR (bpm)'],['rpe','Effort (RPE /10)']].map(([k,l])=>field(l,number('cardio-'+k,0,c[k],'any'))).join('')}</div>

@@ -33,12 +33,13 @@ export function slots(day,prefs) {
   }
   if(p.weekday===5) {
     const rotation=saturdayType(day,prefs.anchor);
-    add('sat','cardio',rotation==='A'?'Stroller lake run':'Saturday run',optional+'Saturday '+rotation,{option:rotation==='A'?'lake':'solo',rotation});
+    add('sat','cardio','Saturday cardio',optional+'Saturday '+rotation,{option:rotation==='A'?'lake':'solo',rotation});
   }
   if(titles[p.weekday]&&p.type!=='R') {
     if(p.type==='D') add('assessment','assessment',['','Upper + throw','Lower + jump','','Speed + hinge'][p.weekday],'Week D');
     else add('gym','gym',titles[p.weekday],'Strength & Athlete');
   }
+  if(p.weekday===6) add('arms','arms','Biceps & triceps','Optional · 20–30 min',{optional:true});
   add('mobility','mobility',nightly[p.weekday]+' · '+({M1:'Ankles & hips',M2:'Thoracic & shoulders',M3:'Gentle range'})[nightly[p.weekday]],optional+'Evening',{routine:nightly[p.weekday]});
   return result;
 }
@@ -53,4 +54,30 @@ export function calendar(day,state) {
     else byId.delete(s.id);
   }
   return [...byId.values()].sort((a,b)=>Number(a.kind==='mobility')-Number(b.kind==='mobility'));
+}
+
+function lockCheck(state,slot){
+ const s=state.sessions[slot.id];
+ if(s && ['done','skipped'].includes(s.status))throw Error('A session on these dates is already recorded.');
+ if(slot.kind==='assessment' && Object.values(state.assess).some(a=>a.mode==='assessment'&&a.date===monday(slot.origin)))throw Error('This assessment already has a record.');
+}
+export function swapDays(state,a,b,snapshot){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(b)||a===b||b<state.prefs.start||a<state.prefs.start)throw Error('Choose two different programme dates.');
+ if(Object.values(state.moves).some(m=>[a,b].includes(m.swapFrom)))throw Error('Reverse the existing swap first.');
+ const entries=[...calendar(a,state),...calendar(b,state)];
+ entries.forEach(slot=>lockCheck(state,slot));
+ for(const slot of entries){
+  const from=slot.date,to=from===a?b:a;
+  state.moves[slot.id]={date:to,swapFrom:from,previous:state.moves[slot.id]||null,snapshot:snapshot(slot,state)};
+  if(state.sessions[slot.id])state.sessions[slot.id].date=to;
+ }
+}
+export function reverseSwap(state,day){
+ const entries=Object.entries(state.moves).filter(([,m])=>m.swapFrom&&(m.swapFrom===day||m.date===day));
+ if(!entries.length)throw Error('No swap on this date.');
+ entries.forEach(([id,m])=>lockCheck(state,{...m.snapshot,id}));
+ for(const [id,m] of entries){
+  if(m.previous)state.moves[id]=m.previous;else delete state.moves[id];
+  if(state.sessions[id])state.sessions[id].date=m.swapFrom;
+ }
 }

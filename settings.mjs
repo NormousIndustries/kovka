@@ -50,7 +50,7 @@ function readinessCard(state,family) {
 }
 function settingsView(ctx) {
   const {state}=ctx, p=state.prefs;
-  return `<div class="page-head"><div><div class="eyebrow">KOVKA v1 · Programme v2.3</div><h1>Settings</h1></div></div>
+  return `<div class="page-head"><div><div class="eyebrow">KOVKA v1.1 · Programme v2.3</div><h1>Settings</h1></div></div>
   <section class="card stack"><h2>Programme settings</h2><div class="fields">${field('Programme start',input('pref-start',p.start,'date','required'))}
   ${field('Saturday A · stroller lake run',input('pref-anchor',p.anchor,'date','required'))}
   ${field('Load display',`<select id="pref-units">${opt('metric','Kilograms',p.units)}${opt('dual','Kilograms and pounds',p.units)}</select>`)}</div>
