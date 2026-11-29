@@ -1,5 +1,5 @@
 /* Change the release whenever files in APP_SHELL change. Install only after every file is available. */
-const RELEASE = '1.0.0-v23-1';
+const RELEASE = '1.1.0-v23';
 const PREFIX = 'kovka-shell:' + self.registration.scope + ':';
 const CACHE = PREFIX + RELEASE;
 const APP_SHELL = [
