@@ -1,0 +1,17 @@
+name: KOVKA release verification
+on:
+  pull_request:
+    branches: [release/v1.1-candidate]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: git fetch --depth=1 origin 99e2adf9a58a9be7d75e9215ecce9c0963463292 && git worktree add --detach /tmp/kovka-v1 FETCH_HEAD
+      - run: npm install --prefix /tmp/kovka-tools playwright@1.56.1
+      - run: /tmp/kovka-tools/node_modules/.bin/playwright install --with-deps chromium webkit
+      - run: KOVKA_PLAYWRIGHT=/tmp/kovka-tools/node_modules/playwright KOVKA_TEST_BROWSER="$(node -p "require('/tmp/kovka-tools/node_modules/playwright').chromium.executablePath()")" node --test tests/storage.test.mjs
+      - run: node tests/browser.cjs
