@@ -10,6 +10,7 @@ async function check(engine, mobile) {
   const server = createServer(async (req,res) => {
     const name = new URL(req.url,'http://localhost').pathname;
     const file = name === '/kovka/' ? 'index.html' : name.slice(7);
+    if(name==='/outside.html') return res.writeHead(200,{'Content-Type':'text/html'}).end('<title>Worker observer</title>');
     if (!name.startsWith('/kovka/') || !Object.hasOwn(types,path.extname(file)) || file.includes('/')) return res.writeHead(404).end();
     try { const data = await readFile(path.join(root,file)); res.writeHead(200,{'Content-Type':types[path.extname(file)],'Cache-Control':'no-store'}).end(data); }
     catch { res.writeHead(404).end(); }
@@ -35,22 +36,30 @@ async function check(engine, mobile) {
     });
     root = process.cwd();
     await page.evaluate(async () => (await navigator.serviceWorker.ready).update());
-    await page.waitForFunction(async () => !!(await navigator.serviceWorker.ready).waiting);
+    const observer = await ctx.newPage();
+    await observer.goto(url+'../outside.html');
+    await observer.evaluate(async scope => {
+      const reg = await navigator.serviceWorker.getRegistration(scope);
+      for(let i=0;i<250;i++){if(reg.waiting)return;await new Promise(r=>setTimeout(r,100));}
+      throw Error('New worker did not finish installation');
+    },url);
     await page.close();
+    await observer.evaluate(async scope => {
+      const reg = await navigator.serviceWorker.getRegistration(scope);
+      for(let i=0;i<250;i++){
+        const names=(await caches.keys()).filter(k=>k.startsWith('kovka-shell:'));
+        if(!reg.waiting && reg.active?.state==='activated' && names.length===1 && names[0].endsWith('1.1.0-v23'))return;
+        await new Promise(r=>setTimeout(r,100));
+      }
+      throw Error('New worker did not finish activation');
+    },url);
     const next = await ctx.newPage();
     await next.goto(url);
-    await next.waitForFunction(async () => (await caches.keys()).some(k=>k.endsWith('1.1.0-v23')) && (await caches.keys()).filter(k=>k.startsWith('kovka-shell:')).length===1);
-    await next.waitForFunction(()=>!!navigator.serviceWorker.controller);
-    console.log('pre-reload',engine.name(),await next.evaluate(async()=> {
-      const key=(await caches.keys()).find(k=>k.endsWith('1.1.0-v23'));
-      const src=await (await (await caches.open(key)).match(new URL('./schedule.mjs',location.href))).text();
-      return {url:location.href, worker:navigator.serviceWorker.controller?.state, cachedNew:src.includes('function swapDays'), fetchedNew:(await (await fetch('./schedule.mjs')).text()).includes('function swapDays'), importedNew:typeof (await import('./schedule.mjs')).swapDays}
-    }));
+    await next.waitForFunction(() => navigator.serviceWorker.controller && !!document.querySelector('#app .card'));
     await ctx.setOffline(true);
     await next.reload();
     await next.waitForFunction(() => !!document.querySelector('#app .card'));
     assert.deepEqual(await next.evaluate(async ()=>(await import('./storage.mjs')).loadState()),saved);
-    console.log('offline',await next.evaluate(async()=>({url:location.href, fetchedNew:(await (await fetch('./schedule.mjs')).text()).includes('function swapDays'), has:typeof (await import('./schedule.mjs')).swapDays})));
     const swap = await next.evaluate(async () => {
       const {loadState,saveState}=await import('./storage.mjs');
       const {swapDays,addDays}=await import('./schedule.mjs');
